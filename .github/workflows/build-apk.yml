@@ -1,0 +1,53 @@
+name: Build APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build the APK
+        run: gradle assembleRelease --stacktrace --no-daemon
+
+      - name: Rename the APK
+        run: cp app/build/outputs/apk/release/app-release.apk MyFirstApp.apk
+
+      - name: Save the APK on this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyFirstApp-apk
+          path: MyFirstApp.apk
+
+      - name: Put the APK on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest MyFirstApp.apk \
+            --target "${{ github.sha }}" \
+            --title "My First App (build ${{ github.run_number }})" \
+            --notes "Download MyFirstApp.apk below on your Android phone and open it to install." \
+            --latest

@@ -5,7 +5,7 @@ name: Publish VAB website (for iPhone)
 
 on:
   push:
-    branches-ignore: [screenshots]
+    branches-ignore: ['screenshots', 'screenshots-*']
   workflow_dispatch:
 
 permissions:

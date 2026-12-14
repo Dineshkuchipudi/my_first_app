@@ -1,0 +1,86 @@
+# This "robot" runs on GitHub every time code is saved (pushed).
+# It turns the Flutter code into an Android APK and puts it on the Releases page.
+name: Build VAB APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create the Android project files (only the first time)
+        run: |
+          if [ ! -d android ]; then
+            flutter create . --platforms=android --project-name vab --org com.vabapp
+            rm -rf test
+            sed -i 's/android:label="[^"]*"/android:label="VAB"/' android/app/src/main/AndroidManifest.xml
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A android .metadata
+            git commit -m "Add Android project files (made by flutter create)"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
+
+      - name: Download packages
+        run: flutter pub get
+
+      - name: Check the code for mistakes
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Use the project's fixed test signing key
+        run: |
+          mkdir -p ~/.android
+          cp keystore/debug.keystore ~/.android/debug.keystore
+
+      - name: Build the APK
+        run: |
+          flutter build apk --release \
+            --build-number ${{ github.run_number }} \
+            --build-name 1.0.${{ github.run_number }}
+          cp build/app/outputs/flutter-apk/app-release.apk VAB.apk
+
+      - name: Save the APK on this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: VAB-apk
+          path: VAB.apk
+
+      - name: Put the APK on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.ref_name }}" = "main" ]; then
+            TAG=latest; TITLE="VAB (build ${{ github.run_number }})"; EXTRA="--latest"
+          else
+            TAG=preview; TITLE="VAB preview from ${{ github.ref_name }} (build ${{ github.run_number }})"; EXTRA="--prerelease"
+          fi
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" VAB.apk \
+            --target "${{ github.sha }}" \
+            --title "$TITLE" \
+            --notes "On your Android phone: tap VAB.apk below to download it, then open it to install." \
+            $EXTRA

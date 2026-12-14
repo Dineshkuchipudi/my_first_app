@@ -1,0 +1,65 @@
+# Builds VAB as a website and publishes it on GitHub Pages,
+# so it can be opened on an iPhone (Safari -> Share -> Add to Home Screen).
+# Address: https://dineshkuchipudi.github.io/my_first_app/
+name: Publish VAB website (for iPhone)
+
+on:
+  push:
+    branches-ignore: [screenshots]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: website-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create the website files (name, colours)
+        run: |
+          if [ ! -d web ]; then
+            flutter create . --platforms=web --project-name vab --org com.vabapp
+            rm -rf test
+          fi
+          sed -i 's|<title>[^<]*</title>|<title>VAB</title>|' web/index.html
+          sed -i 's|name="apple-mobile-web-app-title" content="[^"]*"|name="apple-mobile-web-app-title" content="VAB"|' web/index.html
+          sed -i 's|"name": "[^"]*"|"name": "VAB"|; s|"short_name": "[^"]*"|"short_name": "VAB"|' web/manifest.json
+          sed -i 's|"background_color": "[^"]*"|"background_color": "#FFFFFF"|; s|"theme_color": "[^"]*"|"theme_color": "#0D47A1"|' web/manifest.json
+
+      - name: Download packages
+        run: flutter pub get
+
+      - name: Build the website
+        run: flutter build web --release --base-href "/my_first_app/"
+
+      - name: Package the website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -4,7 +4,7 @@ name: Build VAB APK
 
 on:
   push:
-    branches-ignore: ['screenshots', 'screenshots/**']
+    branches-ignore: ['screenshots', 'screenshots-*']
   workflow_dispatch:
 
 permissions:

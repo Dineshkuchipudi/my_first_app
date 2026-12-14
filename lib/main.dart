@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'config.dart';
 
 // ---------------------------------------------------------------------------
 // VAB colours: blue and white
@@ -23,6 +26,12 @@ const Map<String, Map<String, String>> texts = {
     'register': 'నమోదు / లాగిన్',
     'choose_language': 'భాషను ఎంచుకోండి',
     'coming_soon': 'త్వరలో వస్తుంది',
+    'constituency': 'నియోజకవర్గం',
+    'mandals': 'మండలాలు',
+    'connected': 'VAB సర్వర్‌కు కనెక్ట్ అయింది',
+    'connecting': 'సర్వర్‌కు కనెక్ట్ అవుతోంది…',
+    'offline': 'సర్వర్‌కు కనెక్ట్ కాలేదు',
+    'offline_hint': 'ఇంటర్నెట్ తనిఖీ చేసి యాప్‌ను మళ్లీ తెరవండి',
   },
   'en': {
     'language_name': 'English',
@@ -34,17 +43,29 @@ const Map<String, Map<String, String>> texts = {
     'register': 'Register / Log in',
     'choose_language': 'Choose language',
     'coming_soon': 'Coming soon',
+    'constituency': 'Constituency',
+    'mandals': 'mandals',
+    'connected': 'Connected to VAB server',
+    'connecting': 'Connecting to server…',
+    'offline': 'Not connected to server',
+    'offline_hint': 'Check your internet and reopen the app',
   },
   'hi': {
     'language_name': 'हिंदी',
     'welcome': 'VAB में आपका स्वागत है',
-    'tagline': 'वेमुरु निर्वाचन क्षेत्र के लोगों के लिए',
+    'tagline': 'वेमूरु निर्वाचन क्षेत्र के लोगों के लिए',
     'videos': 'वीडियो',
     'report': 'गाँव की समस्या बताएं',
     'calendar': 'कार्यक्रम',
     'register': 'पंजीकरण / लॉग इन',
     'choose_language': 'भाषा चुनें',
     'coming_soon': 'जल्द आ रहा है',
+    'constituency': 'निर्वाचन क्षेत्र',
+    'mandals': 'मंडल',
+    'connected': 'VAB सर्वर से जुड़ा है',
+    'connecting': 'सर्वर से जुड़ रहा है…',
+    'offline': 'सर्वर से नहीं जुड़ा',
+    'offline_hint': 'इंटरनेट जांचें और ऐप दोबारा खोलें',
   },
 };
 
@@ -53,9 +74,20 @@ const Map<String, Map<String, String>> texts = {
 // ---------------------------------------------------------------------------
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Supabase.initialize(url: supabaseUrl, anonKey: supabasePublishableKey);
   final prefs = await SharedPreferences.getInstance();
   final savedLanguage = prefs.getString('language') ?? 'te'; // Telugu first
   runApp(VabApp(startLanguage: savedLanguage));
+}
+
+// Reads the launch constituency (Vemuru) and its number of mandals from Supabase.
+Future<Map<String, dynamic>?> loadConstituency() {
+  return Supabase.instance.client
+      .from('constituencies')
+      .select('name_te, name_en, name_hi, mandals(count)')
+      .eq('code', launchConstituencyCode)
+      .maybeSingle()
+      .timeout(const Duration(seconds: 15));
 }
 
 class VabApp extends StatefulWidget {
@@ -69,6 +101,7 @@ class VabApp extends StatefulWidget {
 
 class _VabAppState extends State<VabApp> {
   late String language = widget.startLanguage;
+  late final Future<Map<String, dynamic>?> constituency = loadConstituency();
 
   Future<void> changeLanguage(String code) async {
     setState(() => language = code);
@@ -90,7 +123,11 @@ class _VabAppState extends State<VabApp> {
         ),
         scaffoldBackgroundColor: Colors.white,
       ),
-      home: HomeScreen(language: language, onLanguageChanged: changeLanguage),
+      home: HomeScreen(
+        language: language,
+        onLanguageChanged: changeLanguage,
+        constituency: constituency,
+      ),
     );
   }
 }
@@ -103,10 +140,12 @@ class HomeScreen extends StatelessWidget {
     super.key,
     required this.language,
     required this.onLanguageChanged,
+    required this.constituency,
   });
 
   final String language;
   final void Function(String) onLanguageChanged;
+  final Future<Map<String, dynamic>?> constituency;
 
   // Looks up a word in the current language (falls back to English).
   String t(String key) => texts[language]?[key] ?? texts['en']?[key] ?? key;
@@ -174,7 +213,9 @@ class HomeScreen extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
+          ConstituencyCard(future: constituency, language: language, t: t),
+          const SizedBox(height: 16),
           MenuTile(
             icon: Icons.play_circle_fill,
             label: t('videos'),
@@ -238,6 +279,88 @@ class MenuTile extends StatelessWidget {
         trailing: const Icon(Icons.chevron_right, color: vabBlue),
         onTap: onTap,
       ),
+    );
+  }
+}
+
+// Shows the constituency loaded live from the VAB server (Supabase),
+// or a grey "not connected" message if the phone is offline.
+class ConstituencyCard extends StatelessWidget {
+  const ConstituencyCard({
+    super.key,
+    required this.future,
+    required this.language,
+    required this.t,
+  });
+
+  final Future<Map<String, dynamic>?> future;
+  final String language;
+  final String Function(String) t;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: future,
+      builder: (context, snapshot) {
+        final loading = snapshot.connectionState != ConnectionState.done;
+        final data = snapshot.data;
+
+        IconData icon = Icons.cloud_off;
+        Color color = Colors.grey.shade600;
+        String title = t('offline');
+        String subtitle = t('offline_hint');
+
+        if (loading) {
+          icon = Icons.cloud_sync;
+          title = t('connecting');
+          subtitle = '';
+        } else if (!snapshot.hasError && data != null) {
+          final name = (data['name_$language'] ?? data['name_en']).toString();
+          final mandals = data['mandals'];
+          final count = (mandals is List && mandals.isNotEmpty)
+              ? (mandals.first as Map)['count']
+              : 0;
+          icon = Icons.cloud_done;
+          color = Colors.green.shade700;
+          title = '$name ${t('constituency')}';
+          subtitle = '$count ${t('mandals')} · ${t('connected')}';
+        }
+
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: vabLightBlue, width: 2),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.place, color: vabBlue, size: 28),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        color: vabBlue,
+                      ),
+                    ),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(subtitle, style: TextStyle(fontSize: 13, color: color)),
+                    ],
+                  ],
+                ),
+              ),
+              Icon(icon, color: color),
+            ],
+          ),
+        );
+      },
     );
   }
 }

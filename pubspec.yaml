@@ -12,9 +12,13 @@ dependencies:
     sdk: flutter
   # Remembers the language the user picked, even after closing the app
   shared_preferences: ^2.3.0
+  # Talks to VAB's Supabase server (database, login, storage)
+  supabase_flutter: ^2.8.0
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  integration_test:
     sdk: flutter
   flutter_lints: ^5.0.0
 

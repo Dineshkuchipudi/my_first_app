@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
+import 'greeting_screen.dart';
 
 // ---------------------------------------------------------------------------
 // VAB accounts: Log in, Register (Gmail -> OTP -> password -> name + phone),
@@ -52,6 +53,8 @@ const Map<String, Map<String, String>> accountTexts = {
     'go_home': 'హోమ్‌కి వెళ్ళండి',
     'my_profile': 'నా ప్రొఫైల్',
     'logout': 'లాగ్ అవుట్',
+    'preview_greeting': 'శుభాకాంక్షల ప్రివ్యూ (అడ్మిన్లకు మాత్రమే)',
+    'no_greeting': 'ప్రస్తుతం ఎలాంటి శుభాకాంక్షలు లేవు',
     'constituency': 'నియోజకవర్గం',
     'role_public': 'ప్రజా సభ్యుడు',
     'role_representative': 'ప్రతినిధి',
@@ -113,6 +116,8 @@ const Map<String, Map<String, String>> accountTexts = {
     'go_home': 'Go to home',
     'my_profile': 'My profile',
     'logout': 'Log out',
+    'preview_greeting': 'Preview greeting (admins only)',
+    'no_greeting': 'There is no greeting set up',
     'constituency': 'Constituency',
     'role_public': 'Public member',
     'role_representative': 'Representative',
@@ -174,6 +179,8 @@ const Map<String, Map<String, String>> accountTexts = {
     'go_home': 'होम पर जाएं',
     'my_profile': 'मेरी प्रोफ़ाइल',
     'logout': 'लॉग आउट',
+    'preview_greeting': 'शुभकामना पूर्वावलोकन (केवल एडमिन)',
+    'no_greeting': 'अभी कोई शुभकामना नहीं है',
     'constituency': 'निर्वाचन क्षेत्र',
     'role_public': 'सार्वजनिक सदस्य',
     'role_representative': 'प्रतिनिधि',
@@ -989,6 +996,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _previewGreeting() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final greeting = await loadGreetingForPreview();
+    if (greeting == null) {
+      messenger.showSnackBar(SnackBar(content: Text(t('no_greeting'))));
+      return;
+    }
+    await navigator.push(MaterialPageRoute<void>(
+      builder: (_) => GreetingScreen(greeting: greeting, language: widget.language),
+    ));
+  }
+
   Future<void> _logout() async {
     await _db.auth.signOut();
     if (mounted) Navigator.of(context).pop();
@@ -1074,6 +1094,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ],
             ),
           ),
+          if (p['role'] == 'admin' || p['role'] == 'owner') ...[
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              key: const Key('preview-greeting'),
+              onPressed: _previewGreeting,
+              icon: const Icon(Icons.celebration),
+              label: Text(t('preview_greeting')),
+              style: FilledButton.styleFrom(
+                backgroundColor: _gold,
+                foregroundColor: const Color(0xFF412402),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ],
           const SizedBox(height: 28),
           OutlinedButton.icon(
             onPressed: _logout,

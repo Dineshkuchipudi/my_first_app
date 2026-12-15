@@ -26,9 +26,31 @@ const Map<String, String> _continueText = {
 // (or if the phone is offline).
 Future<Map<String, dynamic>?> loadActiveGreeting() async {
   try {
+    // Only greetings that are live right now (admins can read future ones too,
+    // so the time check is done here as well as in the database).
+    final now = DateTime.now().toUtc().toIso8601String();
     return await Supabase.instance.client
         .from('greetings')
         .select()
+        .eq('is_active', true)
+        .lte('starts_at', now)
+        .gt('ends_at', now)
+        .order('starts_at', ascending: false)
+        .limit(1)
+        .maybeSingle()
+        .timeout(const Duration(seconds: 8));
+  } catch (_) {
+    return null;
+  }
+}
+
+// Admins and the owner: the next (or current) greeting, to preview before its day.
+Future<Map<String, dynamic>?> loadGreetingForPreview() async {
+  try {
+    return await Supabase.instance.client
+        .from('greetings')
+        .select()
+        .eq('is_active', true)
         .order('starts_at', ascending: false)
         .limit(1)
         .maybeSingle()

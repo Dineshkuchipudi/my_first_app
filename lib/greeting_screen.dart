@@ -7,10 +7,13 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 // Full-screen greeting shown when the app opens (birthdays, festivals).
 // What it says, and when it shows, comes from the Supabase "greetings" table,
 // so admins can switch greetings on and off without a new app build.
+//
+// Layout: the photo fills the whole screen, the wishes sit at the bottom on a
+// dark-blue fade, the watermark word (e.g. REBEL STAR) shows faintly behind the
+// wishes, and confetti falls over everything.
 
 const Color _gold = Color(0xFFFFC94A);
 const Color _deepGold = Color(0xFFD4A017);
-const Color _blueTop = Color(0xFF0D47A1);
 const Color _blueBottom = Color(0xFF062A63);
 
 const Map<String, String> _continueText = {
@@ -51,18 +54,20 @@ class GreetingScreen extends StatefulWidget {
 
 class _GreetingScreenState extends State<GreetingScreen>
     with TickerProviderStateMixin {
-  // Runs the falling confetti (time in seconds = value * 60).
+  // Wishes and crown appear.
+  late final AnimationController _intro = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  );
+  // Slow zoom on the photo.
+  late final AnimationController _zoom = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 12),
+  );
+  // Falling confetti (time in seconds = value * 60).
   late final AnimationController _fall = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 60),
-  );
-  late final AnimationController _intro = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  );
-  late final AnimationController _ring = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 6),
   );
   Timer? _autoClose;
   bool _closed = false;
@@ -71,7 +76,7 @@ class _GreetingScreenState extends State<GreetingScreen>
   void initState() {
     super.initState();
     _intro.forward();
-    _ring.repeat();
+    _zoom.forward();
     _fall.forward();
     _autoClose = Timer(const Duration(seconds: 10), _close);
   }
@@ -85,9 +90,9 @@ class _GreetingScreenState extends State<GreetingScreen>
   @override
   void dispose() {
     _autoClose?.cancel();
-    _fall.dispose();
     _intro.dispose();
-    _ring.dispose();
+    _zoom.dispose();
+    _fall.dispose();
     super.dispose();
   }
 
@@ -104,159 +109,189 @@ class _GreetingScreenState extends State<GreetingScreen>
     final title = _text('title') ?? '';
     final watermark = _text('watermark');
     final imageAsset = widget.greeting['image_asset']?.toString();
+    final screenHeight = MediaQuery.sizeOf(context).height;
 
-    final pop = CurvedAnimation(parent: _intro, curve: const Interval(0.0, 0.7, curve: Curves.elasticOut));
-    final fadeText = CurvedAnimation(parent: _intro, curve: const Interval(0.45, 1.0, curve: Curves.easeOut));
+    final crownPop = CurvedAnimation(
+      parent: _intro,
+      curve: const Interval(0.0, 0.6, curve: Curves.elasticOut),
+    );
+    final wishesIn = CurvedAnimation(
+      parent: _intro,
+      curve: const Interval(0.25, 1.0, curve: Curves.easeOutCubic),
+    );
 
     return Scaffold(
       key: const Key('greeting-screen'),
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [_blueTop, _blueBottom],
-          ),
-        ),
-        child: Stack(
-          children: [
-            // Light "REBEL STAR" letters across the background
-            if (watermark != null) Positioned.fill(child: _Watermark(text: watermark)),
-
-            SafeArea(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ScaleTransition(
-                        scale: pop,
-                        child: Column(
-                          children: [
-                            const SizedBox(
-                              width: 74,
-                              height: 46,
-                              child: CustomPaint(painter: _CrownPainter()),
-                            ),
-                            const SizedBox(height: 6),
-                            _GoldRingPhoto(ring: _ring, imageAsset: imageAsset),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 28),
-                      FadeTransition(
-                        opacity: fadeText,
-                        child: Column(
-                          children: [
-                            if (person != null)
-                              Text(
-                                person,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.4,
-                                ),
-                              ),
-                            const SizedBox(height: 10),
-                            Text(
-                              title,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: _gold,
-                                fontSize: 32,
-                                fontWeight: FontWeight.bold,
-                                height: 1.3,
-                                shadows: [
-                                  Shadow(color: Color(0x99000000), blurRadius: 8, offset: Offset(0, 2)),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            const Text(
-                              '✦  ✦  ✦',
-                              style: TextStyle(color: _gold, fontSize: 16, letterSpacing: 6),
-                            ),
-                            const SizedBox(height: 30),
-                            OutlinedButton(
-                              key: const Key('greeting-continue'),
-                              onPressed: _close,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: _gold,
-                                side: const BorderSide(color: _gold, width: 1.5),
-                                padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 14),
-                                shape: const StadiumBorder(),
-                              ),
-                              child: Text(
-                                _continueText[widget.language] ?? 'Continue',
-                                style: const TextStyle(fontSize: 17),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            // Confetti falling over everything (taps pass through it)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(painter: _ConfettiPainter(_fall)),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// The photo inside a slowly turning gold ring.
-class _GoldRingPhoto extends StatelessWidget {
-  const _GoldRingPhoto({required this.ring, required this.imageAsset});
-
-  final Animation<double> ring;
-  final String? imageAsset;
-
-  @override
-  Widget build(BuildContext context) {
-    const size = 210.0;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: Stack(
-        alignment: Alignment.center,
+      backgroundColor: _blueBottom,
+      body: Stack(
         children: [
-          RotationTransition(
-            turns: ring,
-            child: Container(
-              width: size,
-              height: size,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: SweepGradient(
-                  colors: [_gold, Colors.white, _deepGold, _gold, Colors.white, _gold],
-                ),
+          // 1. The photo, full screen, with a slow zoom
+          Positioned.fill(
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 1.0, end: 1.08).animate(
+                CurvedAnimation(parent: _zoom, curve: Curves.easeOut),
               ),
-            ),
-          ),
-          Container(
-            width: size - 14,
-            height: size - 14,
-            decoration: const BoxDecoration(shape: BoxShape.circle, color: _blueBottom),
-            padding: const EdgeInsets.all(4),
-            child: ClipOval(
-              child: imageAsset == null || imageAsset!.isEmpty
+              child: (imageAsset == null || imageAsset.isEmpty)
                   ? const _PhotoPlaceholder()
                   : Image.asset(
                       'assets/greetings/$imageAsset',
                       fit: BoxFit.cover,
-                      errorBuilder: (context, error, stack) => const _PhotoPlaceholder(),
+                      alignment: const Alignment(0, -0.55),
+                      errorBuilder: (context, error, stack) =>
+                          const _PhotoPlaceholder(),
                     ),
+            ),
+          ),
+
+          // 2. Dark-blue fade at the bottom so the wishes are easy to read
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: screenHeight * 0.55,
+            child: const IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0x00062A63),
+                      Color(0xB3062A63),
+                      Color(0xEE062A63),
+                      _blueBottom,
+                    ],
+                    stops: [0.0, 0.35, 0.65, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ),
+
+          // 3. The wishes at the bottom, with the watermark faintly behind them
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ScaleTransition(
+                      scale: crownPop,
+                      child: const SizedBox(
+                        width: 64,
+                        height: 40,
+                        child: CustomPaint(painter: _CrownPainter()),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FadeTransition(
+                      opacity: wishesIn,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.25),
+                          end: Offset.zero,
+                        ).animate(wishesIn),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          clipBehavior: Clip.none,
+                          children: [
+                            if (watermark != null)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: Center(
+                                    child: OverflowBox(
+                                      maxWidth: double.infinity,
+                                      child: Text(
+                                        watermark,
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        style: TextStyle(
+                                          color: _gold.withValues(alpha: 0.16),
+                                          fontSize: 68,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 6,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (person != null)
+                                  Text(
+                                    person,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 21,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.4,
+                                      shadows: [
+                                        Shadow(color: Color(0x99000000), blurRadius: 6),
+                                      ],
+                                    ),
+                                  ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  title,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: _gold,
+                                    fontSize: 34,
+                                    fontWeight: FontWeight.bold,
+                                    height: 1.3,
+                                    shadows: [
+                                      Shadow(color: Color(0xAA000000), blurRadius: 10, offset: Offset(0, 2)),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                const Text(
+                                  '✦  ✦  ✦',
+                                  style: TextStyle(color: _gold, fontSize: 15, letterSpacing: 6),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    FadeTransition(
+                      opacity: wishesIn,
+                      child: OutlinedButton(
+                        key: const Key('greeting-continue'),
+                        onPressed: _close,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _gold,
+                          backgroundColor: const Color(0x33062A63),
+                          side: const BorderSide(color: _gold, width: 1.5),
+                          padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 14),
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          _continueText[widget.language] ?? 'Continue',
+                          style: const TextStyle(fontSize: 17),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // 4. Confetti falling over everything (taps pass through it)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(painter: _ConfettiPainter(_fall)),
             ),
           ),
         ],
@@ -265,7 +300,7 @@ class _GoldRingPhoto extends StatelessWidget {
   }
 }
 
-// Shown until the real photo is added to assets/greetings/.
+// Shown if the photo file is missing.
 class _PhotoPlaceholder extends StatelessWidget {
   const _PhotoPlaceholder();
 
@@ -273,53 +308,10 @@ class _PhotoPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       color: const Color(0xFF0B3A86),
-      alignment: Alignment.center,
+      alignment: const Alignment(0, -0.4),
       child: const Text(
         'VAB',
-        style: TextStyle(color: _gold, fontSize: 48, fontWeight: FontWeight.bold, letterSpacing: 4),
-      ),
-    );
-  }
-}
-
-// Large, light, slanted words repeated across the background.
-class _Watermark extends StatelessWidget {
-  const _Watermark({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final line = List.filled(4, text).join('     ');
-    return IgnorePointer(
-      child: ClipRect(
-        child: OverflowBox(
-          maxWidth: double.infinity,
-          maxHeight: double.infinity,
-          child: Transform.rotate(
-            angle: -math.pi / 9,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < 12; i++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    child: Text(
-                      line,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: TextStyle(
-                        color: _gold.withValues(alpha: 0.10),
-                        fontSize: 46,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 3,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
+        style: TextStyle(color: _gold, fontSize: 64, fontWeight: FontWeight.bold, letterSpacing: 6),
       ),
     );
   }
@@ -355,11 +347,10 @@ class _CrownPainter extends CustomPainter {
       RRect.fromLTRBR(w * 0.06, h * 0.80, w * 0.94, h * 0.98, const Radius.circular(3)),
       fill,
     );
-    final jewel = Paint()..color = Colors.white;
     for (final x in [0.02, 0.50, 0.98]) {
       canvas.drawCircle(Offset(w * x, h * (x == 0.50 ? 0.10 : 0.28)), w * 0.045, fill);
     }
-    canvas.drawCircle(Offset(w * 0.50, h * 0.62), w * 0.06, jewel);
+    canvas.drawCircle(Offset(w * 0.50, h * 0.62), w * 0.06, Paint()..color = Colors.white);
   }
 
   @override

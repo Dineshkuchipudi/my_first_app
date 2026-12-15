@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
+import 'greeting_screen.dart';
 
 // ---------------------------------------------------------------------------
 // VAB colours: blue and white
@@ -102,6 +103,29 @@ class VabApp extends StatefulWidget {
 class _VabAppState extends State<VabApp> {
   late String language = widget.startLanguage;
   late final Future<Map<String, dynamic>?> constituency = loadConstituency();
+  final navigatorKey = GlobalKey<NavigatorState>();
+
+  @override
+  void initState() {
+    super.initState();
+    // After the home screen appears, show today's greeting (if there is one).
+    WidgetsBinding.instance.addPostFrameCallback((_) => showGreetingIfAny());
+  }
+
+  Future<void> showGreetingIfAny() async {
+    final greeting = await loadActiveGreeting();
+    final navigator = navigatorKey.currentState;
+    if (greeting == null || navigator == null || !mounted) return;
+    navigator.push(
+      PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 500),
+        pageBuilder: (context, animation, secondary) =>
+            GreetingScreen(greeting: greeting, language: language),
+        transitionsBuilder: (context, animation, secondary, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
+    );
+  }
 
   Future<void> changeLanguage(String code) async {
     setState(() => language = code);
@@ -112,6 +136,7 @@ class _VabAppState extends State<VabApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigatorKey,
       title: 'VAB',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(

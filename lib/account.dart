@@ -703,7 +703,7 @@ class _EmailCodeFlowState extends State<EmailCodeFlow> {
           keyboardType: TextInputType.phone,
           autofillHints: const [AutofillHints.telephoneNumber],
           decoration: _field(t('phone'), icon: Icons.phone_outlined, helper: t('phone_private'))
-              .copyWith(prefixText: '+91 '),
+              .copyWith(hintText: '98765 43210  /  +44 7700 900123'),
         ),
         _ErrorText(_error),
         const SizedBox(height: 24),

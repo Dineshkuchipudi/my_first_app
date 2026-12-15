@@ -34,6 +34,21 @@ Future<void> pumpFor(WidgetTester tester, int milliseconds) async {
   }
 }
 
+// Test-only copy of the birthday greeting, so screenshots can be taken on any day
+// without switching a greeting on in the real database.
+const Map<String, dynamic> previewGreeting = {
+  'person_te': 'శ్రీ వరికూటి అశోక్ బాబు గారికి',
+  'person_en': 'Shri Varikuti Ashok Babu',
+  'person_hi': 'श्री वरिकूटि अशोक बाबू जी को',
+  'title_te': 'జన్మదిన శుభాకాంక్షలు',
+  'title_en': 'Happy Birthday',
+  'title_hi': 'जन्मदिन की हार्दिक शुभकामनाएं',
+  'watermark_te': 'రెబల్ స్టార్',
+  'watermark_en': 'REBEL STAR',
+  'watermark_hi': 'रेबल स्टार',
+  'image_asset': 'vab_birthday.jpg',
+};
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
@@ -67,16 +82,16 @@ void main() {
     await settle(tester);
     await binding.takeScreenshot('1-home-telugu');
 
-    if (greetingShown) {
-      final greeting = await loadActiveGreeting();
-      for (final lang in ['en', 'hi']) {
+    {
+      final greeting = await loadActiveGreeting() ?? previewGreeting;
+      for (final lang in ['te', 'en', 'hi']) {
         Navigator.of(tester.element(find.byType(app.HomeScreen))).push(
           MaterialPageRoute<void>(
-            builder: (_) => GreetingScreen(greeting: greeting!, language: lang),
+            builder: (_) => GreetingScreen(greeting: greeting, language: lang),
           ),
         );
         await pumpFor(tester, 1800);
-        await binding.takeScreenshot('0-greeting-$lang');
+        await binding.takeScreenshot('0-preview-greeting-$lang');
         await tester.tap(find.byKey(const Key('greeting-continue')));
         await pumpFor(tester, 900);
       }

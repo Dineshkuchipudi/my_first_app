@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -52,8 +51,11 @@ class GreetingScreen extends StatefulWidget {
 
 class _GreetingScreenState extends State<GreetingScreen>
     with TickerProviderStateMixin {
-  late final ConfettiController _confetti =
-      ConfettiController(duration: const Duration(seconds: 5));
+  // Runs the falling confetti (time in seconds = value * 60).
+  late final AnimationController _fall = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 60),
+  );
   late final AnimationController _intro = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
@@ -70,7 +72,7 @@ class _GreetingScreenState extends State<GreetingScreen>
     super.initState();
     _intro.forward();
     _ring.repeat();
-    _confetti.play();
+    _fall.forward();
     _autoClose = Timer(const Duration(seconds: 10), _close);
   }
 
@@ -83,7 +85,7 @@ class _GreetingScreenState extends State<GreetingScreen>
   @override
   void dispose() {
     _autoClose?.cancel();
-    _confetti.dispose();
+    _fall.dispose();
     _intro.dispose();
     _ring.dispose();
     super.dispose();
@@ -120,21 +122,6 @@ class _GreetingScreenState extends State<GreetingScreen>
           children: [
             // Light "REBEL STAR" letters across the background
             if (watermark != null) Positioned.fill(child: _Watermark(text: watermark)),
-
-            // Confetti falling from the top
-            Align(
-              alignment: Alignment.topCenter,
-              child: ConfettiWidget(
-                confettiController: _confetti,
-                blastDirectionality: BlastDirectionality.explosive,
-                emissionFrequency: 0.06,
-                numberOfParticles: 18,
-                maxBlastForce: 22,
-                minBlastForce: 8,
-                gravity: 0.15,
-                colors: const [_gold, _deepGold, Colors.white, Color(0xFF90CAF9)],
-              ),
-            ),
 
             SafeArea(
               child: Center(
@@ -213,6 +200,12 @@ class _GreetingScreenState extends State<GreetingScreen>
                     ],
                   ),
                 ),
+              ),
+            ),
+            // Confetti falling over everything (taps pass through it)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(painter: _ConfettiPainter(_fall)),
               ),
             ),
           ],
@@ -371,4 +364,63 @@ class _CrownPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+// Gold, white and light-blue confetti pieces that fall, sway and spin.
+class _Piece {
+  _Piece(math.Random r)
+      : x = r.nextDouble(),
+        offset = r.nextDouble(),
+        fallSeconds = 3.2 + r.nextDouble() * 2.6,
+        size = 7 + r.nextDouble() * 6,
+        sway = 8 + r.nextDouble() * 16,
+        spin = r.nextDouble() * math.pi * 2,
+        color = _confettiColors[r.nextInt(_confettiColors.length)];
+
+  final double x;
+  final double offset;
+  final double fallSeconds;
+  final double size;
+  final double sway;
+  final double spin;
+  final Color color;
+}
+
+const List<Color> _confettiColors = [_gold, _deepGold, Colors.white, Color(0xFF90CAF9), _gold];
+
+final List<_Piece> _pieces = () {
+  final r = math.Random(16);
+  return List<_Piece>.generate(55, (_) => _Piece(r));
+}();
+
+class _ConfettiPainter extends CustomPainter {
+  _ConfettiPainter(this.clock) : super(repaint: clock);
+
+  final Animation<double> clock;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final seconds = clock.value * 60;
+    final paint = Paint();
+    for (final p in _pieces) {
+      final progress = (seconds / p.fallSeconds + p.offset) % 1.0;
+      final y = progress * (size.height + 40) - 20;
+      final x = p.x * size.width + math.sin((progress + p.offset) * math.pi * 4) * p.sway;
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(p.spin + progress * math.pi * 6);
+      paint.color = p.color.withValues(alpha: 0.9);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset.zero, width: p.size, height: p.size * 0.55),
+          const Radius.circular(1.5),
+        ),
+        paint,
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ConfettiPainter oldDelegate) => false;
 }

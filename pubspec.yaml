@@ -14,8 +14,6 @@ dependencies:
   shared_preferences: ^2.3.0
   # Talks to VAB's Supabase server (database, login, storage)
   supabase_flutter: ^2.8.0
-  # Confetti effect for birthday and festival greetings
-  confetti: ^0.8.0
 
 dev_dependencies:
   flutter_test:

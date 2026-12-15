@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'account.dart';
 import 'config.dart';
 import 'greeting_screen.dart';
 
@@ -104,12 +107,23 @@ class _VabAppState extends State<VabApp> {
   late String language = widget.startLanguage;
   late final Future<Map<String, dynamic>?> constituency = loadConstituency();
   final navigatorKey = GlobalKey<NavigatorState>();
+  StreamSubscription<AuthState>? _authChanges;
 
   @override
   void initState() {
     super.initState();
+    // Rebuild when someone logs in or out, so the account button updates.
+    _authChanges = Supabase.instance.client.auth.onAuthStateChange.listen((_) {
+      if (mounted) setState(() {});
+    });
     // After the home screen appears, show today's greeting (if there is one).
     WidgetsBinding.instance.addPostFrameCallback((_) => showGreetingIfAny());
+  }
+
+  @override
+  void dispose() {
+    _authChanges?.cancel();
+    super.dispose();
   }
 
   Future<void> showGreetingIfAny() async {
@@ -258,13 +272,19 @@ class HomeScreen extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           FilledButton(
-            onPressed: () => showComingSoon(context),
+            key: const Key('account-button'),
+            onPressed: () => openAccount(context, language),
             style: FilledButton.styleFrom(
               backgroundColor: vabBlue,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 16),
             ),
-            child: Text(t('register'), style: const TextStyle(fontSize: 18)),
+            child: Text(
+              Supabase.instance.client.auth.currentSession == null
+                  ? t('register')
+                  : at(language, 'my_profile'),
+              style: const TextStyle(fontSize: 18),
+            ),
           ),
         ],
       ),

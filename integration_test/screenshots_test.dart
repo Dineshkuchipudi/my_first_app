@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vab/account.dart';
 import 'package:vab/greeting_screen.dart';
 import 'package:vab/main.dart' as app;
 
@@ -114,5 +115,80 @@ void main() {
 
     // The card must show live data from Supabase, not the offline message.
     expect(find.byIcon(Icons.cloud_done), findsOneWidget);
+
+    // ----- Lesson 4: account screens (sample data, nothing is saved) -----
+    await tester.tap(find.byIcon(Icons.translate));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('తెలుగు'));
+    await settle(tester);
+
+    await tester.tap(find.byKey(const Key('account-button')));
+    await settle(tester);
+    await binding.takeScreenshot('5-login');
+
+    await tester.tap(find.byKey(const Key('open-register')));
+    await settle(tester);
+    await binding.takeScreenshot('6-register-email');
+
+    final nav = Navigator.of(tester.element(find.byKey(const Key('flow-step-0'))));
+    nav.push(MaterialPageRoute<void>(
+      builder: (_) => const EmailCodeFlow(language: 'te', mode: FlowMode.register, debugStep: 1),
+    ));
+    await settle(tester);
+    await binding.takeScreenshot('7-register-code');
+
+    nav.push(MaterialPageRoute<void>(
+      builder: (_) => const EmailCodeFlow(language: 'te', mode: FlowMode.register, debugStep: 2),
+    ));
+    await settle(tester);
+    await binding.takeScreenshot('8-register-password');
+
+    nav.push(MaterialPageRoute<void>(
+      builder: (_) => const EmailCodeFlow(language: 'te', mode: FlowMode.register, debugStep: 3),
+    ));
+    await settle(tester);
+    await binding.takeScreenshot('9-register-details');
+
+    nav.push(MaterialPageRoute<void>(
+      builder: (_) => const EmailCodeFlow(
+        language: 'te', mode: FlowMode.register, debugStep: 4, debugVabId: 'VAB-000001'),
+    ));
+    await settle(tester);
+    await binding.takeScreenshot('10-registered');
+
+    const sampleConstituency = {'name_te': 'వేమూరు', 'name_en': 'Vemuru', 'name_hi': 'वेमूरु'};
+    nav.push(MaterialPageRoute<void>(
+      builder: (_) => const ProfileScreen(
+        language: 'te',
+        debugEmail: 'owner.sample@gmail.com',
+        initialProfile: {
+          'vab_id': 'VAB-000001',
+          'full_name': 'Sample Owner',
+          'role': 'owner',
+          'is_leader': false,
+          'constituencies': sampleConstituency,
+          'private_contacts': {'phone': '+919876543210'},
+        },
+      ),
+    ));
+    await settle(tester);
+    await binding.takeScreenshot('11-profile-owner');
+
+    nav.push(MaterialPageRoute<void>(
+      builder: (_) => const ProfileScreen(
+        language: 'te',
+        debugEmail: 'leader.sample@gmail.com',
+        initialProfile: {
+          'vab_id': 'VAB-000002',
+          'full_name': 'Sample Leader',
+          'role': 'admin',
+          'is_leader': true,
+          'constituencies': sampleConstituency,
+          'private_contacts': {'phone': '+919876543211'},
+        },
+      ),
+    ));
+    await settle(tester);
+    await binding.takeScreenshot('12-profile-leader');
   });
 }

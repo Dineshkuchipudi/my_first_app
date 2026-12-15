@@ -149,9 +149,16 @@ void main() {
     await settle(tester);
     await binding.takeScreenshot('9-register-details');
 
+    await tester.tap(find.byKey(const Key('vab-id-own')));
+    await settle(tester);
+    await tester.enterText(find.byKey(const Key('vab-handle')), 'ravi');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await settle(tester);
+    await binding.takeScreenshot('9b-register-own-vab-id');
+
     nav.push(MaterialPageRoute<void>(
       builder: (_) => const EmailCodeFlow(
-        language: 'te', mode: FlowMode.register, debugStep: 4, debugVabId: 'VAB-000001'),
+        language: 'te', mode: FlowMode.register, debugStep: 4, debugVabId: 'VAB-RAVI'),
     ));
     await settle(tester);
     await binding.takeScreenshot('10-registered');

@@ -649,20 +649,27 @@ class _EmailCodeFlowState extends State<EmailCodeFlow> {
           .select('id')
           .eq('code', launchConstituencyCode)
           .single();
-      final created = await _db
-          .from('profiles')
-          .insert({
-            'id': user.id,
-            'full_name': name,
-            'constituency_id': constituency['id'],
-            'preferred_language': widget.language,
-            if (_ownName) 'chosen_name': handle,
-          })
-          .select('vab_id')
-          .single();
+      // If an earlier try already created the profile, don't create it twice;
+      // just save the phone number and show the VAB ID.
+      final existing = await loadMyProfile();
+      String? vabId = existing?['vab_id'] as String?;
+      if (existing == null) {
+        final created = await _db
+            .from('profiles')
+            .insert({
+              'id': user.id,
+              'full_name': name,
+              'constituency_id': constituency['id'],
+              'preferred_language': widget.language,
+              if (_ownName) 'chosen_name': handle,
+            })
+            .select('vab_id')
+            .single();
+        vabId = created['vab_id'] as String?;
+      }
       await _db.from('private_contacts').upsert({'user_id': user.id, 'phone': phone});
       setState(() {
-        _vabId = created['vab_id'] as String?;
+        _vabId = vabId;
         _step = 4;
       });
     });

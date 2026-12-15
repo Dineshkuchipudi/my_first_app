@@ -819,6 +819,7 @@ class _EmailCodeFlowState extends State<EmailCodeFlow> {
                     key: const Key('phone-country'),
                     value: _countryCode,
                     isExpanded: true,
+                    menuWidth: 230,
                     onChanged: (code) => setState(() => _countryCode = code ?? '+91'),
                     selectedItemBuilder: (context) => [
                       for (final c in phoneCountries)

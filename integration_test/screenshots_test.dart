@@ -149,6 +149,12 @@ void main() {
     await settle(tester);
     await binding.takeScreenshot('9-register-details');
 
+    await tester.tap(find.byKey(const Key('phone-country')));
+    await settle(tester);
+    await binding.takeScreenshot('9a-phone-countries');
+    await tester.tap(find.text('+44  UK').last);
+    await settle(tester);
+
     await tester.tap(find.byKey(const Key('vab-id-own')));
     await settle(tester);
     await tester.enterText(find.byKey(const Key('vab-handle')), 'ravi');

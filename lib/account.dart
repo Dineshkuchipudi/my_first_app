@@ -43,6 +43,7 @@ const Map<String, Map<String, String>> accountTexts = {
     'your_details': 'మీ వివరాలు',
     'full_name': 'పూర్తి పేరు',
     'phone': 'మొబైల్ నంబర్',
+    'country': 'దేశం',
     'phone_private': 'మీ నంబర్ VAB అడ్మిన్లు మరియు నాయకుడికి మాత్రమే కనిపిస్తుంది.',
     'finish': 'నమోదు పూర్తి చేయండి',
     'registered': 'నమోదు పూర్తయింది!',
@@ -103,6 +104,7 @@ const Map<String, Map<String, String>> accountTexts = {
     'your_details': 'Your details',
     'full_name': 'Full name',
     'phone': 'Mobile number',
+    'country': 'Country',
     'phone_private': 'Only VAB admins and the leader can see your number.',
     'finish': 'Finish registration',
     'registered': "You're registered!",
@@ -163,6 +165,7 @@ const Map<String, Map<String, String>> accountTexts = {
     'your_details': 'आपका विवरण',
     'full_name': 'पूरा नाम',
     'phone': 'मोबाइल नंबर',
+    'country': 'देश',
     'phone_private': 'आपका नंबर केवल VAB एडमिन और नेता देख सकते हैं।',
     'finish': 'पंजीकरण पूरा करें',
     'registered': 'पंजीकरण पूरा हुआ!',
@@ -240,15 +243,43 @@ final RegExp _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
 bool passwordIsStrong(String p) => p.length >= 8 && RegExp(r'[0-9]').hasMatch(p);
 
-// "98765 43210" -> "+919876543210". Numbers starting with + are kept (other countries).
-String? normalisePhone(String input) {
-  final raw = input.replaceAll(RegExp(r'[\s\-()]'), '');
-  if (RegExp(r'^[6-9][0-9]{9}$').hasMatch(raw)) return '+91$raw';
-  if (RegExp(r'^0[6-9][0-9]{9}$').hasMatch(raw)) return '+91${raw.substring(1)}';
-  if (RegExp(r'^91[6-9][0-9]{9}$').hasMatch(raw)) return '+$raw';
-  if (RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(raw)) return raw;
-  return null;
+// Countries people can pick next to the phone box (India first).
+const List<(String, String)> phoneCountries = [
+  ('+91', 'India'),
+  ('+44', 'UK'),
+  ('+1', 'USA / Canada'),
+  ('+971', 'UAE'),
+  ('+966', 'Saudi Arabia'),
+  ('+974', 'Qatar'),
+  ('+965', 'Kuwait'),
+  ('+968', 'Oman'),
+  ('+973', 'Bahrain'),
+  ('+65', 'Singapore'),
+  ('+60', 'Malaysia'),
+  ('+61', 'Australia'),
+  ('+64', 'New Zealand'),
+  ('+353', 'Ireland'),
+  ('+49', 'Germany'),
+];
+
+// Builds a full international number from the chosen country and what was typed.
+// "+91" + "98765 43210" -> "+919876543210"; "+44" + "07816 042464" -> "+447816042464".
+// If the person typed a number starting with "+", that is used as it is.
+String? phoneWithCountry(String countryCode, String input) {
+  final typed = input.replaceAll(RegExp(r'[\s\-()]'), '');
+  if (typed.startsWith('+')) {
+    return RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(typed) ? typed : null;
+  }
+  var digits = typed.replaceAll(RegExp(r'[^0-9]'), '');
+  digits = digits.replaceFirst(RegExp(r'^0+'), '');
+  if (countryCode == '+91') {
+    if (digits.length == 12 && digits.startsWith('91')) digits = digits.substring(2);
+    return RegExp(r'^[6-9][0-9]{9}$').hasMatch(digits) ? '+91$digits' : null;
+  }
+  final full = '$countryCode$digits';
+  return RegExp(r'^\+[1-9][0-9]{7,14}$').hasMatch(full) && digits.length >= 6 ? full : null;
 }
+
 
 // The signed-in person's profile, or null if they haven't finished registering.
 Future<Map<String, dynamic>?> loadMyProfile() async {
@@ -530,6 +561,7 @@ class _EmailCodeFlowState extends State<EmailCodeFlow> {
   final _phone = TextEditingController();
   final _handle = TextEditingController();
   bool _ownName = false;
+  String _countryCode = '+91';
 
   late int _step = widget.debugStep ?? (widget.startAtDetails ? 3 : 0);
   bool _busy = false;
@@ -632,7 +664,7 @@ class _EmailCodeFlowState extends State<EmailCodeFlow> {
       setState(() => _error = t('err_name'));
       return;
     }
-    final phone = normalisePhone(_phone.text);
+    final phone = phoneWithCountry(_countryCode, _phone.text);
     if (phone == null) {
       setState(() => _error = t('err_phone'));
       return;
@@ -649,20 +681,27 @@ class _EmailCodeFlowState extends State<EmailCodeFlow> {
           .select('id')
           .eq('code', launchConstituencyCode)
           .single();
-      final created = await _db
-          .from('profiles')
-          .insert({
-            'id': user.id,
-            'full_name': name,
-            'constituency_id': constituency['id'],
-            'preferred_language': widget.language,
-            if (_ownName) 'chosen_name': handle,
-          })
-          .select('vab_id')
-          .single();
+      // If an earlier try already created the profile, don't create it twice;
+      // just save the phone number and show the VAB ID.
+      final existing = await loadMyProfile();
+      String? vabId = existing?['vab_id'] as String?;
+      if (existing == null) {
+        final created = await _db
+            .from('profiles')
+            .insert({
+              'id': user.id,
+              'full_name': name,
+              'constituency_id': constituency['id'],
+              'preferred_language': widget.language,
+              if (_ownName) 'chosen_name': handle,
+            })
+            .select('vab_id')
+            .single();
+        vabId = created['vab_id'] as String?;
+      }
       await _db.from('private_contacts').upsert({'user_id': user.id, 'phone': phone});
       setState(() {
-        _vabId = created['vab_id'] as String?;
+        _vabId = vabId;
         _step = 4;
       });
     });
@@ -766,12 +805,48 @@ class _EmailCodeFlowState extends State<EmailCodeFlow> {
           decoration: _field(t('full_name'), icon: Icons.person_outline),
         ),
         const SizedBox(height: 16),
-        TextField(
-          controller: _phone,
-          keyboardType: TextInputType.phone,
-          autofillHints: const [AutofillHints.telephoneNumber],
-          decoration: _field(t('phone'), icon: Icons.phone_outlined, helper: t('phone_private'))
-              .copyWith(hintText: '98765 43210  /  +44 7700 900123'),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 116,
+              child: InputDecorator(
+                decoration: _field(t('country')).copyWith(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    key: const Key('phone-country'),
+                    value: _countryCode,
+                    isExpanded: true,
+                    menuWidth: 230,
+                    onChanged: (code) => setState(() => _countryCode = code ?? '+91'),
+                    selectedItemBuilder: (context) => [
+                      for (final c in phoneCountries)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(c.$1, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                        ),
+                    ],
+                    items: [
+                      for (final c in phoneCountries)
+                        DropdownMenuItem<String>(value: c.$1, child: Text('${c.$1}  ${c.$2}')),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                autofillHints: const [AutofillHints.telephoneNumberNational],
+                decoration: _field(t('phone'), icon: Icons.phone_outlined, helper: t('phone_private'))
+                    .copyWith(hintText: _countryCode == '+91' ? '98765 43210' : '7700 900123'),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 22),
         Text(t('choose_vab_id'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: _blue)),

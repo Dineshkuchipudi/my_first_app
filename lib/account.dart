@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
@@ -67,6 +68,15 @@ const Map<String, Map<String, String>> accountTexts = {
     'err_email_not_allowed': 'ఈ ఇమెయిల్‌కి ఇంకా కోడ్ పంపలేము. VAB అడ్మిన్‌ను సంప్రదించండి',
     'err_no_account': 'ఈ ఇమెయిల్‌తో ఖాతా లేదు',
     'err_generic': 'ఏదో తప్పు జరిగింది. మళ్లీ ప్రయత్నించండి',
+    'choose_vab_id': 'మీ VAB ID ఎంచుకోండి',
+    'auto_number': 'ఆటోమేటిక్ నంబర్',
+    'auto_number_hint': 'ఉదా: VAB-000123',
+    'own_name': 'నా స్వంత పేరు',
+    'own_name_hint': 'ఉదా: VAB-RAVI (3–20 ఇంగ్లీష్ అక్షరాలు లేదా అంకెలు)',
+    'vab_id_label': 'VAB ID పేరు',
+    'err_vab_id_taken': 'ఈ VAB ID ఇప్పటికే తీసుకోబడింది. వేరేది ప్రయత్నించండి (ఉదా: RAVI2)',
+    'err_vab_id_invalid': 'ఇంగ్లీష్ అక్షరంతో మొదలయ్యే 3–20 అక్షరాలు లేదా అంకెలు ఇవ్వండి',
+    'err_reserved_vab_id': 'ఈ VAB ID అధికారులకు మాత్రమే',
   },
   'en': {
     'login_title': 'Log in',
@@ -118,6 +128,15 @@ const Map<String, Map<String, String>> accountTexts = {
     'err_email_not_allowed': "We can't send codes to this email yet. Contact the VAB admin",
     'err_no_account': 'No account with this email',
     'err_generic': 'Something went wrong. Try again',
+    'choose_vab_id': 'Choose your VAB ID',
+    'auto_number': 'Automatic number',
+    'auto_number_hint': 'For example VAB-000123',
+    'own_name': 'My own name',
+    'own_name_hint': 'For example VAB-RAVI (3–20 English letters or numbers)',
+    'vab_id_label': 'VAB ID name',
+    'err_vab_id_taken': 'This VAB ID is taken. Try another (for example RAVI2)',
+    'err_vab_id_invalid': 'Use 3–20 English letters or numbers, starting with a letter',
+    'err_reserved_vab_id': 'This VAB ID is reserved for VAB officials',
   },
   'hi': {
     'login_title': 'लॉग इन',
@@ -169,6 +188,15 @@ const Map<String, Map<String, String>> accountTexts = {
     'err_email_not_allowed': 'इस ईमेल पर अभी कोड नहीं भेज सकते। VAB एडमिन से संपर्क करें',
     'err_no_account': 'इस ईमेल से कोई खाता नहीं है',
     'err_generic': 'कुछ गलत हो गया। फिर कोशिश करें',
+    'choose_vab_id': 'अपनी VAB ID चुनें',
+    'auto_number': 'स्वचालित नंबर',
+    'auto_number_hint': 'उदाहरण: VAB-000123',
+    'own_name': 'मेरा अपना नाम',
+    'own_name_hint': 'उदाहरण: VAB-RAVI (3–20 अंग्रेज़ी अक्षर या अंक)',
+    'vab_id_label': 'VAB ID नाम',
+    'err_vab_id_taken': 'यह VAB ID पहले से ली जा चुकी है। कोई और आज़माएं (जैसे RAVI2)',
+    'err_vab_id_invalid': 'अक्षर से शुरू होने वाले 3–20 अंग्रेज़ी अक्षर या अंक लिखें',
+    'err_reserved_vab_id': 'यह VAB ID केवल VAB अधिकारियों के लिए है',
   },
 };
 
@@ -198,8 +226,12 @@ String errorKey(Object error) {
     if (code == 'otp_disabled' || msg.contains('signups not allowed')) return 'err_no_account';
     if (code == 'weak_password') return 'password_rule';
   }
-  if (error is PostgrestException && error.message.contains('reserved_name')) {
-    return 'err_reserved_name';
+  if (error is PostgrestException) {
+    final msg = error.message;
+    if (msg.contains('reserved_vab_id')) return 'err_reserved_vab_id';
+    if (msg.contains('invalid_vab_id')) return 'err_vab_id_invalid';
+    if (msg.contains('reserved_name')) return 'err_reserved_name';
+    if (error.code == '23505' && msg.contains('vab_id')) return 'err_vab_id_taken';
   }
   return 'err_generic';
 }
@@ -295,6 +327,34 @@ class _BlueButton extends StatelessWidget {
       child: busy
           ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
           : Text(label, style: const TextStyle(fontSize: 17)),
+    );
+  }
+}
+
+class _ChoiceTile extends StatelessWidget {
+  const _ChoiceTile({
+    super.key,
+    required this.selected,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final bool selected;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      onTap: onTap,
+      leading: Icon(
+        selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+        color: _blue,
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text(subtitle),
     );
   }
 }
@@ -468,6 +528,8 @@ class _EmailCodeFlowState extends State<EmailCodeFlow> {
   final _confirm = TextEditingController();
   final _name = TextEditingController();
   final _phone = TextEditingController();
+  final _handle = TextEditingController();
+  bool _ownName = false;
 
   late int _step = widget.debugStep ?? (widget.startAtDetails ? 3 : 0);
   bool _busy = false;
@@ -485,7 +547,7 @@ class _EmailCodeFlowState extends State<EmailCodeFlow> {
 
   @override
   void dispose() {
-    for (final c in [_email, _code, _password, _confirm, _name, _phone]) {
+    for (final c in [_email, _code, _password, _confirm, _name, _phone, _handle]) {
       c.dispose();
     }
     super.dispose();
@@ -575,6 +637,11 @@ class _EmailCodeFlowState extends State<EmailCodeFlow> {
       setState(() => _error = t('err_phone'));
       return;
     }
+    final handle = _handle.text.trim().toUpperCase();
+    if (_ownName && !RegExp(r'^[A-Z][A-Z0-9]{2,19}$').hasMatch(handle)) {
+      setState(() => _error = t('err_vab_id_invalid'));
+      return;
+    }
     await _run(() async {
       final user = _db.auth.currentUser!;
       final constituency = await _db
@@ -589,6 +656,7 @@ class _EmailCodeFlowState extends State<EmailCodeFlow> {
             'full_name': name,
             'constituency_id': constituency['id'],
             'preferred_language': widget.language,
+            if (_ownName) 'chosen_name': handle,
           })
           .select('vab_id')
           .single();
@@ -704,6 +772,59 @@ class _EmailCodeFlowState extends State<EmailCodeFlow> {
           autofillHints: const [AutofillHints.telephoneNumber],
           decoration: _field(t('phone'), icon: Icons.phone_outlined, helper: t('phone_private'))
               .copyWith(hintText: '98765 43210  /  +44 7700 900123'),
+        ),
+        const SizedBox(height: 22),
+        Text(t('choose_vab_id'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: _blue)),
+        const SizedBox(height: 8),
+        Card(
+          elevation: 0,
+          color: Colors.white,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: Colors.grey.shade300),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            children: [
+              _ChoiceTile(
+                key: const Key('vab-id-auto'),
+                selected: !_ownName,
+                title: t('auto_number'),
+                subtitle: t('auto_number_hint'),
+                onTap: () => setState(() => _ownName = false),
+              ),
+              const Divider(height: 1),
+              _ChoiceTile(
+                key: const Key('vab-id-own'),
+                selected: _ownName,
+                title: t('own_name'),
+                subtitle: t('own_name_hint'),
+                onTap: () => setState(() => _ownName = true),
+              ),
+              if (_ownName)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  child: TextField(
+                    key: const Key('vab-handle'),
+                    controller: _handle,
+                    textCapitalization: TextCapitalization.characters,
+                    maxLength: 20,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]')),
+                      TextInputFormatter.withFunction(
+                        (oldValue, newValue) => newValue.copyWith(text: newValue.text.toUpperCase()),
+                      ),
+                    ],
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 1.5),
+                    decoration: _field(t('vab_id_label')).copyWith(
+                      prefixText: 'VAB-',
+                      prefixStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: _blue),
+                      hintText: 'RAVI',
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
         _ErrorText(_error),
         const SizedBox(height: 24),
